@@ -15,19 +15,15 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 import java.io.File
-
 class HookMain : IXposedHookLoadPackage {
-
     companion object {
         private lateinit var classLoader: ClassLoader
         private var packageName: String? = null
         private var fileObserver: FileObserver? = null
         private val configServer = ConfigServer()
-
         @Volatile
         var configData: ConfigData = ConfigData.EMPTY
             private set
-
         fun updateConfigData(data: ConfigData) {
             val sharedUserIdMap = data.sharedUserIdMap
             val whitelistTmp = data.whitelist.toMutableSet()
@@ -38,7 +34,6 @@ class HookMain : IXposedHookLoadPackage {
                         whitelistTmp.add(it.value)
                     }
                 }
-
                 val connectedAppsNew = mutableMapOf<String, Set<String>>()
                 connectedAppsTpm.forEach {
                     val newSet = it.value.toMutableSet()
@@ -49,7 +44,6 @@ class HookMain : IXposedHookLoadPackage {
                         }
                     }
                     connectedAppsNew[it.key] = newSet
-
                     val keySharedUserId = sharedUserIdMap[it.key]
                     if (!keySharedUserId.isNullOrEmpty()) {
                         connectedAppsNew[keySharedUserId] = newSet
@@ -57,7 +51,6 @@ class HookMain : IXposedHookLoadPackage {
                 }
                 connectedAppsTpm.putAll(connectedAppsNew)
             }
-
             this.configData = configData.copy(
                 whitelist = whitelistTmp,
                 connectedApps = connectedAppsTpm
@@ -65,8 +58,13 @@ class HookMain : IXposedHookLoadPackage {
             XLog.enableLog = configData.enableDetailLog
         }
     }
-
     override fun handleLoadPackage(lpparam: XC_LoadPackage.LoadPackageParam) {
+        // ============新增：Android15及以上直接跳过所有Hook============
+        if (Build.VERSION.SDK_INT >= 35) {
+            XLog.e("PrivacySpace", "SDK >=35 (Android15~17), skip all hooks, function not supported")
+            return
+        }
+        // ============================================================
         packageName = lpparam.packageName
         classLoader = lpparam.classLoader
         if (lpparam.packageName == ConfigConstant.ANDROID_FRAMEWORK) {
@@ -107,7 +105,6 @@ class HookMain : IXposedHookLoadPackage {
             SpecialAppsHookerImpl.start(classLoader)
         }
     }
-
     private fun startWatchingConfigFiles() {
         if (null == fileObserver) {
             val file = File(ConfigConstant.CONFIG_FILE_FOLDER)
@@ -124,7 +121,6 @@ class HookMain : IXposedHookLoadPackage {
             fileObserver?.startWatching()
         }
     }
-
     private fun loadConfigDataAndParse() {
         val configDataNew =
             ConfigHelper.loadConfigWithSystemApp(packageName ?: "") ?: ConfigData.EMPTY
